@@ -146,7 +146,7 @@ describe("list_certified_assessments", () => {
       totalTestCount: 5000,
       scanTruncated: true,
       scanTruncatedBy: "time_limit",
-      note: expect.stringContaining("won't scan further"),
+      note: expect.stringContaining("won't extend the time limit"),
       totalCount: 1,
     });
   });

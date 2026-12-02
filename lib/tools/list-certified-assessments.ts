@@ -233,8 +233,8 @@ export function registerListCertifiedAssessments(server: McpServer) {
           if (result.truncatedBy === "time_limit") {
             note +=
               " The scan hit its time limit, so this list is partial and its " +
-              "pages can differ between calls. Retrying or raising " +
-              "maxTestsToScan won't scan further.";
+              "pages can differ between calls. Raising maxTestsToScan won't " +
+              "extend the time limit, and a retry isn't likely to get further.";
           }
           scanMeta = {
             note,
