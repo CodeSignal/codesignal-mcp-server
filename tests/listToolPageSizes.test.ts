@@ -9,8 +9,8 @@ const PAGE_SIZES: Record<string, { maximum: number; default: number }> = {
   list_interviews: { maximum: 20, default: 20 },
   list_test_labels: { maximum: 20, default: 20 },
   list_certified_assessments: { maximum: 20, default: 20 },
-  list_interview_templates: { maximum: 50, default: 25 },
-  list_tests: { maximum: 100, default: 25 },
+  list_interview_templates: { maximum: 50, default: 20 },
+  list_tests: { maximum: 100, default: 20 },
 };
 
 type FirstProperty = { maximum?: number; default?: number };

@@ -10,9 +10,8 @@ import {
 import { getOAuthConfig } from "@/lib/oauth/config";
 import { exchangeForApiToken } from "@/lib/oauth/exchangeToken";
 
-const DEFAULT_PAGE_SIZE = 25;
-
-// Most CodeSignal list queries reject `first` above 20.
+// Most CodeSignal list queries reject `first` above 20 and default an omitted
+// `first` to that cap.
 export const API_PAGE_LIMIT = 20;
 
 export function firstSchema(maxPageSize: number) {
@@ -21,7 +20,7 @@ export function firstSchema(maxPageSize: number) {
     .int()
     .min(1)
     .max(maxPageSize)
-    .default(Math.min(DEFAULT_PAGE_SIZE, maxPageSize))
+    .default(Math.min(API_PAGE_LIMIT, maxPageSize))
     .describe(`Number of results to return (1-${maxPageSize}).`);
 }
 
