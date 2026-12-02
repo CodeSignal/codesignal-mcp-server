@@ -3,6 +3,9 @@ import { z } from "zod";
 import { LIST_INTERVIEW_TEMPLATES } from "@/lib/codesignal/queries";
 import { firstSchema, offsetSchema, runGraphql } from "./shared";
 
+// The interviewTemplates query rejects first > 50.
+const MAX_PAGE_SIZE = 50;
+
 export function registerListInterviewTemplates(server: McpServer) {
   server.registerTool(
     "list_interview_templates",
@@ -17,7 +20,7 @@ export function registerListInterviewTemplates(server: McpServer) {
           .string()
           .optional()
           .describe("Search templates by name."),
-        first: firstSchema,
+        first: firstSchema(MAX_PAGE_SIZE),
         offset: offsetSchema,
       },
       annotations: { readOnlyHint: true },

@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { LIST_TEST_SESSIONS } from "@/lib/codesignal/queries";
-import { firstSchema, offsetSchema, runGraphql } from "./shared";
+import {
+  API_PAGE_LIMIT,
+  firstSchema,
+  offsetSchema,
+  runGraphql,
+} from "./shared";
 
 export function registerListTestSessions(server: McpServer) {
   server.registerTool(
@@ -18,7 +23,7 @@ export function registerListTestSessions(server: McpServer) {
         companyTestId: z
           .string()
           .describe("ID of the test whose sessions should be listed."),
-        first: firstSchema,
+        first: firstSchema(API_PAGE_LIMIT),
         offset: offsetSchema,
       },
       annotations: { readOnlyHint: true },

@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { LIST_INTERVIEWS } from "@/lib/codesignal/queries";
-import { firstSchema, offsetSchema, runGraphql } from "./shared";
+import {
+  API_PAGE_LIMIT,
+  firstSchema,
+  offsetSchema,
+  runGraphql,
+} from "./shared";
 
 export function registerListInterviews(server: McpServer) {
   server.registerTool(
@@ -18,7 +23,7 @@ export function registerListInterviews(server: McpServer) {
           .string()
           .optional()
           .describe("Filter interviews by the candidate's email address."),
-        first: firstSchema,
+        first: firstSchema(API_PAGE_LIMIT),
         offset: offsetSchema,
       },
       annotations: { readOnlyHint: true },

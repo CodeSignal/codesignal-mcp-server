@@ -3,6 +3,9 @@ import { z } from "zod";
 import { LIST_TESTS } from "@/lib/codesignal/queries";
 import { firstSchema, offsetSchema, runGraphql } from "./shared";
 
+// companyTests has no page-size cap; this bounds the response size.
+const MAX_PAGE_SIZE = 100;
+
 export function registerListTests(server: McpServer) {
   server.registerTool(
     "list_tests",
@@ -13,7 +16,7 @@ export function registerListTests(server: McpServer) {
         "search, label filtering, and sorting. Returns lean summaries; use " +
         "get_test for full details. Timestamps are milliseconds since epoch.",
       inputSchema: {
-        first: firstSchema,
+        first: firstSchema(MAX_PAGE_SIZE),
         offset: offsetSchema,
         titleSearchText: z
           .string()
