@@ -10,6 +10,7 @@ import {
   LIST_FRAMEWORKS,
 } from "@/lib/codesignal/queries";
 import {
+  API_PAGE_LIMIT,
   errorResult,
   firstSchema,
   resolveUpstreamCredential,
@@ -17,8 +18,8 @@ import {
   offsetSchema,
 } from "./shared";
 
-// The frameworks query rejects first > 20; companyTests allows up to 100.
-const FRAMEWORKS_PAGE_SIZE = 20;
+const FRAMEWORKS_PAGE_SIZE = API_PAGE_LIMIT;
+// companyTests has no page-size cap; this is our scan batch size.
 const SCAN_PAGE_SIZE = 100;
 const DEFAULT_MAX_TESTS = 2000;
 const MAX_TESTS_LIMIT = 10000;
@@ -177,7 +178,7 @@ export function registerListCertifiedAssessments(server: McpServer) {
           .string()
           .optional()
           .describe("Case-insensitive filter on assessment title."),
-        first: firstSchema,
+        first: firstSchema(API_PAGE_LIMIT),
         offset: offsetSchema,
         maxTestsToScan: z
           .number()
