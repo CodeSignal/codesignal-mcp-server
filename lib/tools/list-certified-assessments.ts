@@ -18,13 +18,15 @@ import {
   offsetSchema,
 } from "./shared";
 
-const FRAMEWORKS_PAGE_SIZE = API_PAGE_LIMIT;
 // companyTests has no page-size cap; this is our scan batch size.
 const SCAN_PAGE_SIZE = 100;
 const DEFAULT_MAX_TESTS = 2000;
 const MAX_TESTS_LIMIT = 10000;
 // Hard ceiling on page requests so a bad pageInfo can never loop forever.
 const MAX_PAGES = 200;
+// A worst-case executeQuery is ~35s (two 15s timeouts plus a 429 retry delay),
+// so no scan request may start after 20s of the 60s maxDuration.
+const SCAN_TIME_BUDGET_MS = 20_000;
 
 // Certified assessments are returned by the CodeSignal API as Framework nodes.
 interface CertifiedAssessment {
@@ -53,29 +55,6 @@ interface CompanyTestsPage {
   };
 }
 
-// Direct path: works only when the key has framework_read. Pages through the
-// full result so the returned list is complete.
-async function collectViaFrameworks(
-  apiKey: string,
-  globalFilter: string | undefined,
-): Promise<CertifiedAssessment[]> {
-  const all: CertifiedAssessment[] = [];
-  let offset = 0;
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const data = await executeQuery<FrameworksPage>(apiKey, LIST_FRAMEWORKS, {
-      globalFilter,
-      first: FRAMEWORKS_PAGE_SIZE,
-      offset,
-    });
-    all.push(...data.frameworks.frameworks);
-    if (!data.frameworks.pageInfo.hasNextPage) {
-      break;
-    }
-    offset += data.frameworks.frameworks.length;
-  }
-  return all;
-}
-
 interface DerivedAssessment extends CertifiedAssessment {
   usedByTestCount: number;
   exampleTestId: string;
@@ -87,22 +66,27 @@ async function collectViaCompanyTests(
   apiKey: string,
   companyId: string | undefined,
   maxTests: number,
+  deadline: number,
 ): Promise<{
   assessments: DerivedAssessment[];
   scannedTestCount: number;
   totalTestCount: number;
-  truncated: boolean;
+  truncatedBy: "max_tests" | "time_limit" | null;
 }> {
   const byId = new Map<string, DerivedAssessment>();
   let offset = 0;
   let scannedTestCount = 0;
   let totalTestCount = 0;
-  let truncated = false;
+  let truncatedBy: "max_tests" | "time_limit" | null = null;
 
   for (let page = 0; page < MAX_PAGES; page++) {
     const remaining = maxTests - scannedTestCount;
     if (remaining <= 0) {
-      truncated = true;
+      truncatedBy = "max_tests";
+      break;
+    }
+    if (Date.now() >= deadline) {
+      truncatedBy = "time_limit";
       break;
     }
     const data = await executeQuery<CompanyTestsPage>(
@@ -135,7 +119,7 @@ async function collectViaCompanyTests(
     }
     offset += tests.length;
     if (scannedTestCount >= maxTests) {
-      truncated = true;
+      truncatedBy = "max_tests";
       break;
     }
   }
@@ -144,7 +128,7 @@ async function collectViaCompanyTests(
     assessments: [...byId.values()],
     scannedTestCount,
     totalTestCount,
-    truncated,
+    truncatedBy,
   };
 }
 
@@ -188,24 +172,35 @@ export function registerListCertifiedAssessments(server: McpServer) {
           .default(DEFAULT_MAX_TESTS)
           .describe(
             "Fallback only: max company tests to scan when deriving " +
-              "assessments from test nodes. Raise this if the result is marked " +
-              "truncated.",
+              "assessments from test nodes. Raise this if scanTruncatedBy is " +
+              "max_tests.",
           ),
       },
       annotations: { readOnlyHint: true },
     },
     async (args, extra) => {
+      // Set before the token exchange and frameworks query; they count against maxDuration too.
+      const deadline = Date.now() + SCAN_TIME_BUDGET_MS;
       try {
         const apiKey = await resolveUpstreamCredential(extra.authInfo);
         const { companyId, globalFilter, first, offset, maxTestsToScan } = args;
 
         let source: "frameworks_query" | "company_tests";
-        let allAssessments: CertifiedAssessment[];
+        let assessments: CertifiedAssessment[];
+        let totalCount: number;
+        let hasNextPage: boolean;
         let scanMeta: Record<string, unknown> = {};
 
         try {
-          allAssessments = await collectViaFrameworks(apiKey, globalFilter);
+          const { frameworks } = await executeQuery<FrameworksPage>(
+            apiKey,
+            LIST_FRAMEWORKS,
+            { globalFilter, first, offset },
+          );
           source = "frameworks_query";
+          assessments = frameworks.frameworks;
+          totalCount = frameworks.totalCount;
+          hasNextPage = frameworks.pageInfo.hasNextPage;
         } catch (error) {
           const denied =
             error instanceof CodeSignalApiError && error.code === "FORBIDDEN";
@@ -216,32 +211,43 @@ export function registerListCertifiedAssessments(server: McpServer) {
             apiKey,
             companyId,
             maxTestsToScan,
+            deadline,
           );
           // companyTests cannot filter on framework fields, so filter on title
           // client-side here; the direct path is filtered by the server.
           const filter = globalFilter?.toLowerCase();
-          allAssessments = filter
-            ? result.assessments.filter((a) =>
-                a.title.toLowerCase().includes(filter),
-              )
-            : result.assessments;
+          const matched = (
+            filter
+              ? result.assessments.filter((a) =>
+                  a.title.toLowerCase().includes(filter),
+                )
+              : result.assessments
+          ).sort((a, b) => a.title.localeCompare(b.title));
           source = "company_tests";
+          assessments = matched.slice(offset, offset + first);
+          totalCount = matched.length;
+          hasNextPage = offset + first < matched.length;
+          let note =
+            "Key lacks framework_read; assessments derived from existing " +
+            "company tests. Assessments not used by any test are not included.";
+          if (result.truncatedBy === "time_limit") {
+            note +=
+              " The scan hit its time limit, so this list is partial and its " +
+              "pages can differ between calls. Raising maxTestsToScan won't " +
+              "extend the time limit, and a retry isn't likely to get further.";
+          }
           scanMeta = {
-            note:
-              "Key lacks framework_read; assessments derived from existing " +
-              "company tests. Assessments not used by any test are not included.",
+            note,
             scannedTestCount: result.scannedTestCount,
             totalTestCount: result.totalTestCount,
-            scanTruncated: result.truncated,
+            scanTruncated: result.truncatedBy !== null,
+            scanTruncatedBy: result.truncatedBy,
           };
         }
 
-        const sorted = allAssessments.sort((a, b) =>
-          a.title.localeCompare(b.title),
-        );
         // Attach the explore-assessments deep link so consumers link to the
         // canonical page instead of reconstructing the URL from the id.
-        const page = sorted.slice(offset, offset + first).map((a) => ({
+        const page = assessments.map((a) => ({
           ...a,
           url: `${CODESIGNAL_APP_ORIGIN}/explore-assessments/${a.id}`,
         }));
@@ -249,11 +255,11 @@ export function registerListCertifiedAssessments(server: McpServer) {
         return jsonResult({
           source,
           ...scanMeta,
-          totalCount: sorted.length,
+          totalCount,
           offset,
           first,
           returnedCount: page.length,
-          hasNextPage: offset + first < sorted.length,
+          hasNextPage,
           certifiedAssessments: page,
         });
       } catch (error) {
