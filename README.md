@@ -21,7 +21,7 @@ Provide the key either way:
 
 ### Sign in with CodeSignal (OAuth)
 
-For MCP clients whose remote-server support is OAuth-only, such as Claude.ai, Claude Desktop and ChatGPT. The user signs in with their CodeSignal account and approves access once; every tool call then runs as that user, limited to their role's permissions. The user's sign-in token is never forwarded to the CodeSignal API.
+For MCP clients whose remote-server support is OAuth-only, such as Claude.ai, Claude Desktop and ChatGPT. The user signs in with their CodeSignal account and approves access once; every tool call then runs as that user, limited to their role's permissions. The user's sign-in token is never forwarded to the CodeSignal API. For now, `get_test` leaves out the test's author and `get_user` leaves out company membership for signed-in users; use an API key if you need them.
 
 Clients are registered with CodeSignal ahead of time, so there is no dynamic client registration. Each supported client has a public client ID and needs no client secret:
 

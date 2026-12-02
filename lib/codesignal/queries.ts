@@ -50,7 +50,7 @@ export const LIST_TESTS = /* GraphQL */ `
 `;
 
 export const GET_TEST = /* GraphQL */ `
-  query GetTest($id: ID!) {
+  query GetTest($id: ID!, $includeAuthor: Boolean!) {
     companyTest(id: $id) {
       id
       title
@@ -69,7 +69,7 @@ export const GET_TEST = /* GraphQL */ `
           max
         }
       }
-      author {
+      author @include(if: $includeAuthor) {
         id
         username
         profile {
@@ -514,7 +514,11 @@ export const LIST_TEST_LABELS = /* GraphQL */ `
 `;
 
 export const GET_USER = /* GraphQL */ `
-  query GetUser($userId: ID, $username: String) {
+  query GetUser(
+    $userId: ID
+    $username: String
+    $includeCompanyFields: Boolean!
+  ) {
     user(userId: $userId, username: $username) {
       id
       username
@@ -523,7 +527,7 @@ export const GET_USER = /* GraphQL */ `
         email
         avatarUrl
       }
-      companyFields {
+      companyFields @include(if: $includeCompanyFields) {
         company {
           id
           name

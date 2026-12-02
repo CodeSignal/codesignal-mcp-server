@@ -49,6 +49,12 @@ export async function resolveUpstreamCredential(
   return exchangeForApiToken(token, oauth, getGraphqlUrl());
 }
 
+// Only company API keys can read a user's company fields (including a test's
+// author). Requesting them with OAuth fails the whole query.
+export function canReadCompanyFields(authInfo: AuthInfo | undefined): boolean {
+  return credentialKind(authInfo) === "apiKey";
+}
+
 export function jsonResult(data: unknown): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
