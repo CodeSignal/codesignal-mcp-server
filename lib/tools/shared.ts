@@ -49,6 +49,12 @@ export async function resolveUpstreamCredential(
   return exchangeForApiToken(token, oauth, getGraphqlUrl());
 }
 
+// Only API keys with `user.fields.company.read` can request a user's company
+// fields, so use this to gate those requests (including a test's author).
+export function isApiKeyCaller(authInfo: AuthInfo | undefined): boolean {
+  return credentialKind(authInfo) === "apiKey";
+}
+
 export function jsonResult(data: unknown): CallToolResult {
   return {
     content: [{ type: "text", text: JSON.stringify(data, null, 2) }],

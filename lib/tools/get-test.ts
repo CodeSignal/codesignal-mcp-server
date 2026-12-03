@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { GET_TEST } from "@/lib/codesignal/queries";
-import { runGraphql } from "./shared";
+import { isApiKeyCaller, runGraphql } from "./shared";
 
 export function registerGetTest(server: McpServer) {
   server.registerTool(
@@ -11,12 +11,17 @@ export function registerGetTest(server: McpServer) {
       description:
         "Get detailed configuration for a single CodeSignal test by ID: " +
         "description, duration (ms), labels, scoring model, score range labels, " +
-        "and author. Find test IDs with list_tests.",
+        "and author. Find test IDs with list_tests. Author is omitted when " +
+        "signed in with a CodeSignal account (OAuth).",
       inputSchema: {
         id: z.string().describe("Company test ID."),
       },
       annotations: { readOnlyHint: true },
     },
-    (args, extra) => runGraphql(extra.authInfo, GET_TEST, args),
+    (args, extra) =>
+      runGraphql(extra.authInfo, GET_TEST, {
+        ...args,
+        includeAuthor: isApiKeyCaller(extra.authInfo),
+      }),
   );
 }
