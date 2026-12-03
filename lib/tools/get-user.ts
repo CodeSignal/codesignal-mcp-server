@@ -1,11 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { GET_USER } from "@/lib/codesignal/queries";
-import {
-  canReadCompanyFields,
-  errorResult,
-  runGraphql,
-} from "./shared";
+import { errorResult, isApiKeyCaller, runGraphql } from "./shared";
 
 export function registerGetUser(server: McpServer) {
   server.registerTool(
@@ -17,7 +13,7 @@ export function registerGetUser(server: McpServer) {
         "Returns profile (name, email) and company membership (company and " +
         "role). Useful for resolving test authors, senders, or interviewers. " +
         "Company membership is omitted when signed in with a CodeSignal " +
-        "account (OAuth) rather than an API key.",
+        "account (OAuth).",
       inputSchema: {
         userId: z.string().optional().describe("Unique user ID."),
         username: z.string().optional().describe("Unique username."),
@@ -32,7 +28,7 @@ export function registerGetUser(server: McpServer) {
       }
       return runGraphql(extra.authInfo, GET_USER, {
         ...args,
-        includeCompanyFields: canReadCompanyFields(extra.authInfo),
+        includeCompanyFields: isApiKeyCaller(extra.authInfo),
       });
     },
   );

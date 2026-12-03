@@ -49,9 +49,9 @@ export async function resolveUpstreamCredential(
   return exchangeForApiToken(token, oauth, getGraphqlUrl());
 }
 
-// Only company API keys can read a user's company fields (including a test's
-// author). Requesting them with OAuth fails the whole query.
-export function canReadCompanyFields(authInfo: AuthInfo | undefined): boolean {
+// Only API keys with `user.fields.company.read` can request a user's company
+// fields, so use this to gate those requests (including a test's author).
+export function isApiKeyCaller(authInfo: AuthInfo | undefined): boolean {
   return credentialKind(authInfo) === "apiKey";
 }
 
