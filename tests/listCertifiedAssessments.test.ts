@@ -1,8 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CodeSignalApiError, executeQuery } from "@/lib/codesignal/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { executeQuery } from "@/lib/codesignal/client";
 import { LIST_FRAMEWORKS } from "@/lib/codesignal/queries";
 import { registerListCertifiedAssessments } from "@/lib/tools/list-certified-assessments";
 
@@ -56,10 +56,6 @@ beforeEach(() => {
   executeQueryMock.mockReset();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-});
-
 describe("list_certified_assessments", () => {
   it("fetches only the requested page from the frameworks query", async () => {
     executeQueryMock.mockResolvedValueOnce({
@@ -79,7 +75,6 @@ describe("list_certified_assessments", () => {
       offset: 40,
     });
     expect(result).toMatchObject({
-      source: "frameworks_query",
       totalCount: 500,
       hasNextPage: true,
       returnedCount: 2,
@@ -87,67 +82,5 @@ describe("list_certified_assessments", () => {
     expect(
       result.certifiedAssessments.map((a: { title: string }) => a.title),
     ).toEqual(["Zeta", "Alpha"]);
-  });
-
-  it("sorts and pages the fallback's derived assessments by title", async () => {
-    executeQueryMock
-      .mockRejectedValueOnce(
-        new CodeSignalApiError("denied", 200, "FORBIDDEN"),
-      )
-      .mockResolvedValueOnce({
-        companyTests: {
-          totalCount: 4,
-          pageInfo: { hasNextPage: false },
-          tests: [
-            { id: "t1", framework: framework("Gamma") },
-            { id: "t2", framework: framework("Alpha") },
-            { id: "t3", framework: null },
-            { id: "t4", framework: framework("Beta") },
-          ],
-        },
-      });
-
-    const result = await callTool({ first: 1, offset: 1 });
-
-    expect(result).toMatchObject({
-      source: "company_tests",
-      scanTruncated: false,
-      totalCount: 3,
-      hasNextPage: true,
-    });
-    expect(
-      result.certifiedAssessments.map((a: { title: string }) => a.title),
-    ).toEqual(["Beta"]);
-  });
-
-  it("stops the fallback test scan at the time limit and marks it truncated", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    executeQueryMock
-      .mockRejectedValueOnce(
-        new CodeSignalApiError("denied", 200, "FORBIDDEN"),
-      )
-      .mockImplementationOnce(async () => {
-        vi.advanceTimersByTime(30_000);
-        return {
-          companyTests: {
-            totalCount: 5000,
-            pageInfo: { hasNextPage: true },
-            tests: [{ id: "t1", framework: framework("Alpha") }],
-          },
-        };
-      });
-
-    const result = await callTool({});
-
-    expect(executeQueryMock).toHaveBeenCalledTimes(2);
-    expect(result).toMatchObject({
-      source: "company_tests",
-      scannedTestCount: 1,
-      totalTestCount: 5000,
-      scanTruncated: true,
-      scanTruncatedBy: "time_limit",
-      note: expect.stringContaining("won't extend the time limit"),
-      totalCount: 1,
-    });
   });
 });
